@@ -10,6 +10,8 @@ The script runs at every keystroke, so the results are prepared once in an index
 
 A search compares the query words with the normalized text and copies the item JSON as is, in bytes: no
 decoding, no JSON, no accent stripping per item, no plist. The search path doesn't even import json or re.
+The matching rows are then ranked: the emoji titled exactly as the query first, then by `rank` (whole words,
+then word starts, then text inside a word).
 """
 
 from __future__ import annotations
@@ -148,10 +150,48 @@ class Index:
 
     def find(self, query: str, shown_only: bool = True, pinned: bool = False):
         """Rows matching every word of `query`: shown ones only (preferred skin tone), pinned rows first."""
-        query_words = [word.encode() for word in words(query)]
-        for row in self.pinned + self.rows if pinned else self.rows:
-            if (not shown_only or row[0] == b"1") and all(word in row[2] for word in query_words):
-                yield row
+        return _matching(self.pinned + self.rows if pinned else self.rows, _encoded(query), shown_only)
+
+    def ranked(self, query: str, shown_only: bool = True, pinned: bool = False) -> list:
+        """`find`, the emoji rows sorted by `rank` (pinned rows stay first, in their own order)."""
+        query_words = _encoded(query)
+        top = list(_matching(self.pinned, query_words, shown_only)) if pinned else []
+        rows = list(_matching(self.rows, query_words, shown_only))
+        if query_words:  # list.sort is stable: equal ranks keep the Unicode order (skin tones stay together)
+            # the item JSON starts with its title (build_item): an emoji titled exactly as the query comes first
+            title = b'{"title":"' + b" ".join(query_words) + b'"'
+            rows.sort(key=lambda row: (not row[3].startswith(title),) + rank(row[2], query_words))
+        return top + rows
+
+
+def _encoded(query: str) -> list:
+    return [word.encode() for word in words(query)]
+
+
+def _matching(rows: list, query_words: list, shown_only: bool):
+    for row in rows:
+        if (not shown_only or row[0] == b"1") and all(word in row[2] for word in query_words):
+            yield row
+
+
+def rank(text: bytes, query_words: list) -> tuple:
+    """Sort key of a row whose search text holds every query word: (closeness, start of the first word).
+
+    Each word scores 0 when it is a whole word of the text ("mate" in "mate drink"), 1 when it starts one
+    ("dri" in "drink"), 2 when it is inside one ("mate" in "soulmate"). The search text starts with the emoji
+    title, so on a tie, the earlier the match, the better: a title beats a tag.
+    """
+    padded = b" " + text + b" "
+    closeness, start = 0, None
+    for word in query_words:
+        for score, needle in ((0, b" " + word + b" "), (1, b" " + word), (2, word)):
+            position = padded.find(needle)
+            if position >= 0:
+                break
+        closeness += score
+        if start is None:
+            start = position
+    return closeness, start
 
 
 def _stamp(path: str):
@@ -203,4 +243,4 @@ def respond(settings: Settings, query: str, language_name: str | None = None) ->
     if nav.is_menu_query(query):
         return dump(nav.build_menu(query, index, load_tags(settings.tags_file)))
     # while typing, pinned items stay on top only when they match (⏎ must never refresh by accident)
-    return response([row[3] for row in index.find(query, pinned=True)])
+    return response([row[3] for row in index.ranked(query, pinned=True)])
