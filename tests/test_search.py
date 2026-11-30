@@ -103,6 +103,55 @@ class Items(TempDirTestCase):
         self.assertEqual(shown("none"), ["visage souriant", "main qui salue"])
 
 
+class Ranking(TempDirTestCase):
+    API = {
+        "info": dict(API["info"], lang={"title": "🇬🇧 English", "value": "en"}),
+        "items": [
+            {"name": name, "emoji": emoji, "title": None, "tags": tags, "image": True, "skin_tones": ["base"]}
+            for name, emoji, tags in (
+                ("people with bunny ears", "👯", ["party", "soulmate"]),
+                ("coral", "🪸", ["climate", "reef"]),
+                ("drink", "🥤", ["mate"]),
+                ("mate drink", "🧉", ["drink"]),
+                ("matcha", "🍵", ["tea"]),
+            )
+        ],
+    }
+
+    def setUp(self):
+        super().setUp()
+        self.settings = make_settings(self.tmp, language="en")
+        write_json(self.settings.api_file, self.API)
+
+    def test_rank_whole_word_then_word_start_then_inside_a_word(self):
+        self.assertLess(search.rank(b"mate drink", [b"mate"]), search.rank(b"matcha mates", [b"mate"]))
+        self.assertLess(search.rank(b"matcha mates", [b"mate"]), search.rank(b"soulmate", [b"mate"]))
+
+    def test_rank_title_before_tags(self):
+        self.assertLess(search.rank(b"mate drink", [b"mate"]), search.rank(b"drink mate", [b"mate"]))
+
+    def test_rank_adds_up_every_word(self):
+        query = [b"mate", b"drink"]
+        self.assertLess(search.rank(b"mate drink", query), search.rank(b"mate drinks", query))
+
+    def test_best_matches_first(self):
+        self.assertEqual(titles(self.settings, "mate"),
+                         ["mate drink", "drink", "coral", "people with bunny ears"])
+        self.assertEqual(titles(self.settings, "mat"),  # "API information" is pinned, it stays first
+                         ["API information", "mate drink", "matcha", "drink", "coral", "people with bunny ears"])
+
+    def test_exact_title_first(self):
+        self.assertEqual(titles(self.settings, "drink")[:2], ["drink", "mate drink"])
+        self.assertEqual(titles(self.settings, "DRÏNK")[0], "drink")  # the query is normalized
+
+    def test_empty_query_keeps_the_unicode_order(self):
+        self.assertEqual(titles(self.settings)[3:],
+                         ["people with bunny ears", "coral", "drink", "mate drink", "matcha"])
+
+    def test_pinned_items_stay_on_top(self):
+        self.assertEqual(titles(self.settings, "a")[:2], ["Tags", "API information"])
+
+
 def respond(settings, query=""):
     return json.loads(search.respond(settings, query, "x"))
 
