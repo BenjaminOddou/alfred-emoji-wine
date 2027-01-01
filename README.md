@@ -164,24 +164,6 @@ Project layout :
 | `src/winelib/render_icons.js` | JXA / AppKit icon renderer |
 | `tests/` | Unit and structure tests (info.plist graph included) |
 
-## 🆕 What's new in 2.1.0
-
-* Made for Alfred 6 : notifications posted by Alfred (Notificator removed), menu always on top (`skipknowledge`, no more `uid`), strict modifier keys and fitted icons. See [Alfred 6](#-alfred-6).
-* Up to 5x faster search : a search index with pre-normalized text and ready-made JSON (no JSON decoding, no accent stripping, no plist parsing, no `json` / `re` import at each keystroke), compact output (no `match` in list view).
-* The menu reads the search index instead of `api.json`. The unlink picker shows every skin tone, so a linked emoji can always be unlinked.
-* One notification at the end of a refresh (with the number of emojis) and on errors, with the traceback in the logs.
-* New `🔔 Notifications` option (as in Alfred Dashlane) : untick it to keep the workflow silent.
-
-## 🆕 What's new in 2.0.0
-
-* Pillow is gone : icons are rendered with macOS built-in tools, and kept between refreshes.
-* One single keyword (`wine`) : the old `harvest` keyword is replaced by a `>` menu, navigated in place. Typed text is used as filter / tag name.
-* Faster : indexed CLDR parsing, concurrent downloads, cached search results.
-* Fixes : deactivated shortcuts, dictionary links without dashes, atomic JSON writes.
-* Cleaner code base split into a `winelib` package, with tests.
-* Simplified info.plist : 27 nodes down to 13, every node documented.
-* Notificator updated to the latest upstream version.
-
 ## ⚖️ License
 
 [MIT License](LICENSE) © Benjamin Oddou
