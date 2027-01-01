@@ -144,6 +144,20 @@ class Ranking(TempDirTestCase):
         self.assertEqual(titles(self.settings, "drink")[:2], ["drink", "mate drink"])
         self.assertEqual(titles(self.settings, "DRÏNK")[0], "drink")  # the query is normalized
 
+    def test_exact_title_first_whatever_the_accents_and_the_case(self):
+        names = ("thé glacé", "thé", "Katze mit Hut", "Katze")
+        write_json(self.settings.api_file, {
+            "info": self.API["info"],
+            "items": [{"name": name, "emoji": str(i), "title": None, "tags": [], "image": True,
+                       "skin_tones": ["base"]} for i, name in enumerate(names)],
+        })
+        for _ in range(2):  # index just built, then read from its file
+            for query in ("thé", "the", "THÉ"):
+                self.assertEqual([t for t in titles(self.settings, query) if t in names], ["thé", "thé glacé"])
+            for query in ("katze", "Katze"):
+                self.assertEqual(titles(self.settings, query), ["Katze", "Katze mit Hut"])
+            self.assertEqual(titles(self.settings, "katze mit hut"), ["Katze mit Hut"])
+
     def test_empty_query_keeps_the_unicode_order(self):
         self.assertEqual(titles(self.settings)[3:],
                          ["people with bunny ears", "coral", "drink", "mate drink", "matcha"])

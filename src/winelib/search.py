@@ -6,7 +6,7 @@ The script runs at every keystroke, so the results are prepared once in an index
     line 2    api.json "info"
     line 3    number of pinned rows
     then      pinned rows (Tags, API information, Refresh), then one row per emoji:
-              shown TAB emoji TAB normalized search text TAB item JSON
+              shown TAB emoji TAB normalized search text TAB item JSON TAB normalized title
 
 A search compares the query words with the normalized text and copies the item JSON as is, in bytes: no
 decoding, no JSON, no accent stripping per item, no plist. The search path doesn't even import json or re.
@@ -25,7 +25,7 @@ from .settings import SHORTCUT_ARG, SHORTCUT_DISABLED, Settings
 from .storage import read_bytes, read_json, write_file
 from .tags_store import emoji_tags_index, load_tags
 
-INDEX_FORMAT = 3  # bump when the rows change
+INDEX_FORMAT = 4  # bump when the rows change
 
 
 def dictionary_slug(title: str) -> str:
@@ -99,12 +99,13 @@ def wanted_skin_tone(entry: dict, skin_tone: str) -> bool:
 
 
 def _row(shown: bool, emoji: str, text: str, element: dict) -> list:
-    return [b"1" if shown else b"0", emoji.encode(), text.encode(), dumps(element).encode()]
+    return [b"1" if shown else b"0", emoji.encode(), text.encode(), dumps(element).encode(),
+            normalize(element["title"]).encode()]
 
 
 class Index:
-    """api.json ready to search. Rows hold UTF-8 bytes: [shown (b"1" / b"0"), emoji, search text, item JSON]
-    (a UTF-8 substring matches exactly like the text it encodes)."""
+    """api.json ready to search. Rows hold UTF-8 bytes: [shown (b"1" / b"0"), emoji, search text, item JSON,
+    normalized title] (a UTF-8 substring matches exactly like the text it encodes)."""
 
     __slots__ = ("_info", "pinned", "rows")
 
@@ -140,7 +141,7 @@ class Index:
         lines = data.split(b"\n")
         if len(lines) < 3 or lines[0] != key.encode():
             return None
-        rows = [line.split(b"\t", 3) for line in lines[3:] if line]
+        rows = [line.split(b"\t", 4) for line in lines[3:] if line]
         pinned = int(lines[2])
         return cls(lines[1], rows[:pinned], rows[pinned:])
 
@@ -158,9 +159,8 @@ class Index:
         top = list(_matching(self.pinned, query_words, shown_only)) if pinned else []
         rows = list(_matching(self.rows, query_words, shown_only))
         if query_words:  # list.sort is stable: equal ranks keep the Unicode order (skin tones stay together)
-            # the item JSON starts with its title (build_item): an emoji titled exactly as the query comes first
-            title = b'{"title":"' + b" ".join(query_words) + b'"'
-            rows.sort(key=lambda row: (not row[3].startswith(title),) + rank(row[2], query_words))
+            title = b" ".join(query_words)  # normalized like row[4]: accents and case don't matter
+            rows.sort(key=lambda row: (row[4] != title,) + rank(row[2], query_words))
         return top + rows
 
 
