@@ -157,7 +157,7 @@ def emoji_picker_items(tag: dict, index, text: str, linking: bool) -> list:
     items = [_return_item(["tags", tag["id"], op])]
     linked = {emoji.encode() for emoji in tag["emojis"]}
     verb = ("Add '%s' to" if linking else "Remove '%s' from") % tag["title"]
-    for row in index.find(text, shown_only=False):  # every skin tone: a linked emoji can always be unlinked
+    for row in index.ranked(text, shown_only=False):  # every skin tone: a linked emoji can always be unlinked
         if (row[1] in linked) != linking:
             emoji = row[1].decode()
             items.append(dict(_emoji(row), subtitle="%s %s" % (verb, emoji), arg=emoji,
